@@ -22,6 +22,14 @@ class UserSerializer(serializers.ModelSerializer):
             user.set_password(password)
             user.save()
         return user
+    
+    def update(self, instance, validated_data):
+        # Ne pas mettre à jour le mot de passe ici sauf si spécifiquement fourni
+        if 'password' in validated_data:
+            password = validated_data.pop('password')
+            instance.set_password(password)
+        
+        return super().update(instance, validated_data)
 
 class NGOSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)

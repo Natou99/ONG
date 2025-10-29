@@ -8,6 +8,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<void>;
   signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -28,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Transformer les données Django en format Profile
       const profileData: Profile = {
         ...userData,
-        full_name: `${userData.first_name} ${userData.last_name}`.trim() || userData.username,
+        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
       };
       
       setUser(userData);
@@ -49,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Transformer les données Django en format Profile
       const profileData: Profile = {
         ...userData,
-        full_name: `${userData.first_name} ${userData.last_name}`.trim() || userData.username,
+        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
       };
       
       setUser(userData);
@@ -65,12 +66,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [firstName, ...lastNameParts] = fullName.split(' ');
       const lastName = lastNameParts.join(' ') || '';
       
+      // Générer un username unique
+      const baseUsername = email.split('@')[0];
+      const timestamp = Date.now();
+      const username = `${baseUsername}_${timestamp}`;
+      
       const userData = await api.register({
         email,
         password,
-        username: email.split('@')[0], // Générer un username basé sur l'email
+        username: username,
         first_name: firstName,
         last_name: lastName,
+        role: 'user'
       });
       
       // Transformer les données Django en format Profile
@@ -98,6 +105,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const refreshUser = async () => {
+    try {
+      const userData = await api.getCurrentUser();
+      
+      // Transformer les données Django en format Profile
+      const profileData: Profile = {
+        ...userData,
+        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
+      };
+      
+      setUser(userData);
+      setProfile(profileData);
+      return userData;
+    } catch (error) {
+      console.error('Error refreshing user:', error);
+      throw error;
+    }
+  };
+
   const value: AuthContextType = {
     user,
     profile,
@@ -105,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signIn,
     signUp,
     signOut,
+    refreshUser,
   };
 
   return (

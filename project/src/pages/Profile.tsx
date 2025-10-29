@@ -1,23 +1,39 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { User, Mail, Phone, MapPin, Building2, Save } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function Profile() {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshUser } = useAuth();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
-    full_name: profile?.full_name || '',
-    organization: profile?.organization || '',
-    country: profile?.country || '',
-    bio: profile?.bio || '',
-    contact_email: profile?.contact_email || '',
-    contact_phone: profile?.contact_phone || '',
+    first_name: '',
+    last_name: '',
+    organization: '',
+    country: '',
+    bio: '',
+    contact_email: '',
+    contact_phone: '',
   });
+
+  // Initialiser les données du formulaire avec le profil
+  useEffect(() => {
+    if (profile) {
+      setFormData({
+        first_name: profile.first_name || '',
+        last_name: profile.last_name || '',
+        organization: profile.organization || '',
+        country: profile.country || '',
+        bio: profile.bio || '',
+        contact_email: profile.contact_email || '',
+        contact_phone: profile.contact_phone || '',
+      });
+    }
+  }, [profile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,21 +44,18 @@ export default function Profile() {
     setSuccess('');
 
     try {
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          ...formData,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
-
-      if (updateError) throw updateError;
-
+      // Utiliser l'API Django pour mettre à jour le profil
+      await api.updateUserProfile(user.id, formData);
+      
+      // Rafraîchir les données utilisateur
+      await refreshUser();
+      
       setSuccess('Profil mis à jour avec succès!');
       setEditing(false);
+      
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Erreur lors de la mise à jour du profil');
     } finally {
       setLoading(false);
     }
@@ -58,17 +71,20 @@ export default function Profile() {
     );
   }
 
+  const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || profile.username || 'Utilisateur';
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-8">
         <div className="flex items-start justify-between mb-6">
           <div className="flex items-center space-x-4">
             <div className="w-20 h-20 bg-gradient-to-br from-green-400 to-blue-500 rounded-full flex items-center justify-center text-white font-bold text-3xl">
-              {profile.full_name.substring(0, 2).toUpperCase()}
+              {fullName.substring(0, 2).toUpperCase()}
             </div>
             <div>
-              <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{profile.full_name}</h1>
-              <p className="text-gray-600 dark:text-gray-400 capitalize">{profile.role.replace('_', ' ')}</p>
+              <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{fullName}</h1>
+              <p className="text-gray-600 dark:text-gray-400 capitalize">{profile.role?.replace('_', ' ') || 'user'}</p>
+              <p className="text-gray-500 dark:text-gray-400 text-sm">{profile.email}</p>
             </div>
           </div>
           {!editing && (
@@ -98,65 +114,89 @@ export default function Profile() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Nom Complet *
+                  Prénom *
                 </label>
                 <input
                   type="text"
-                  value={formData.full_name}
-                  onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  value={formData.first_name}
+                  onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Organisation</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Nom *
+                </label>
+                <input
+                  type="text"
+                  value={formData.last_name}
+                  onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Organisation
+                </label>
                 <input
                   type="text"
                   value={formData.organization}
                   onChange={(e) => setFormData({ ...formData, organization: e.target.value })}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Pays</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Pays
+                </label>
                 <input
                   type="text"
                   value={formData.country}
                   onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Email</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Email de contact
+                </label>
                 <input
                   type="email"
                   value={formData.contact_email}
                   onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Téléphone</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Téléphone
+                </label>
                 <input
                   type="tel"
                   value={formData.contact_phone}
                   onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Biographie</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Biographie
+              </label>
               <textarea
                 value={formData.bio}
                 onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
                 rows={4}
-                className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                placeholder="Parlez-nous de vous..."
               />
             </div>
 
@@ -171,7 +211,21 @@ export default function Profile() {
               </button>
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  setEditing(false);
+                  // Réinitialiser les données du formulaire
+                  if (profile) {
+                    setFormData({
+                      first_name: profile.first_name || '',
+                      last_name: profile.last_name || '',
+                      organization: profile.organization || '',
+                      country: profile.country || '',
+                      bio: profile.bio || '',
+                      contact_email: profile.contact_email || '',
+                      contact_phone: profile.contact_phone || '',
+                    });
+                  }
+                }}
                 className="px-6 py-3 bg-gray-300 dark:bg-gray-600 text-gray-900 dark:text-white rounded-lg hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors"
               >
                 Annuler
@@ -205,7 +259,7 @@ export default function Profile() {
                 <div className="flex items-start space-x-3">
                   <Mail className="text-teal-600 mt-1" size={20} />
                   <div>
-                    <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Email</p>
+                    <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Email de contact</p>
                     <p className="text-gray-900 dark:text-white">{profile.contact_email}</p>
                   </div>
                 </div>

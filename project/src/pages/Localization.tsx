@@ -40,10 +40,15 @@ export default function Localization() {
     try {
       const data = await api.getProjects();
       
-      // Filtrer les projets qui ont des coordonnées GPS
+      // Filtrer les projets qui ont des coordonnées GPS et convertir en nombres
       const projectsWithLocation = (data || []).filter(
         (project: Project) => project.latitude != null && project.longitude != null
-      );
+      ).map((project: Project) => ({
+        ...project,
+        // Convertir les coordonnées en nombres
+        latitude: typeof project.latitude === 'string' ? parseFloat(project.latitude) : project.latitude,
+        longitude: typeof project.longitude === 'string' ? parseFloat(project.longitude) : project.longitude
+      }));
       
       setProjects(projectsWithLocation);
       
@@ -75,6 +80,16 @@ export default function Localization() {
       'completed': 'bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-400'
     };
     return colors[status] || 'bg-gray-100 text-gray-600 dark:bg-gray-900 dark:text-gray-400';
+  };
+
+  // Fonction pour formater les coordonnées
+  const formatCoordinate = (coord: number | string | undefined): string => {
+    if (coord == null) return 'N/A';
+    
+    const num = typeof coord === 'string' ? parseFloat(coord) : coord;
+    if (isNaN(num)) return 'N/A';
+    
+    return num.toFixed(6);
   };
 
   if (error) {
@@ -167,10 +182,10 @@ export default function Localization() {
                 {selectedProject.latitude && selectedProject.longitude && (
                   <>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      Lat: {selectedProject.latitude.toFixed(6)}
+                      Lat: {formatCoordinate(selectedProject.latitude)}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      Lon: {selectedProject.longitude.toFixed(6)}
+                      Lon: {formatCoordinate(selectedProject.longitude)}
                     </div>
                   </>
                 )}
@@ -228,7 +243,7 @@ export default function Localization() {
                   
                   {project.latitude && project.longitude && (
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      📍 {project.latitude.toFixed(4)}, {project.longitude.toFixed(4)}
+                      📍 {formatCoordinate(project.latitude)}, {formatCoordinate(project.longitude)}
                     </div>
                   )}
                   

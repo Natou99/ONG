@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AuthProvider } from './contexts/AuthContext';
+import { useState, useEffect } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import Layout from './components/Layout';
 import Home from './pages/Home';
@@ -15,8 +15,16 @@ import VIP from './pages/VIP';
 import Admin from './pages/Admin';
 import Profile from './pages/Profile';
 
-function App() {
+// Composant principal qui utilise l'authentification
+function AppContent() {
   const [currentPage, setCurrentPage] = useState('home');
+  const { user } = useAuth();
+  const [appVersion, setAppVersion] = useState(0);
+
+  // Re-rendre l'application quand l'utilisateur change (connexion/déconnexion)
+  useEffect(() => {
+    setAppVersion(prev => prev + 1);
+  }, [user]);
 
   const renderPage = () => {
     switch (currentPage) {
@@ -50,11 +58,18 @@ function App() {
   };
 
   return (
+    <Layout key={appVersion} currentPage={currentPage} onNavigate={setCurrentPage}>
+      {renderPage()}
+    </Layout>
+  );
+}
+
+// Composant App principal
+function App() {
+  return (
     <ThemeProvider>
       <AuthProvider>
-        <Layout currentPage={currentPage} onNavigate={setCurrentPage}>
-          {renderPage()}
-        </Layout>
+        <AppContent />
       </AuthProvider>
     </ThemeProvider>
   );

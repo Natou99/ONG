@@ -398,6 +398,12 @@ export const api = {
       method: 'DELETE',
     });
   },
+  async updateUserProfile(userId: string, data: any) {
+  return apiCall(`/users/${userId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+},
 
   // CSRF
   async getCSRFToken() {

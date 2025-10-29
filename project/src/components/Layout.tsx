@@ -173,7 +173,7 @@ export default function Layout({ children, currentPage, onNavigate }: LayoutProp
                   {t('ngos')}
                 </button>
                 <button
-                  onClick={() => onNavigate('projects')}
+                  onClick={() => onNavigate('search')}
                   className="block text-sm text-green-100 hover:text-white transition-colors"
                 >
                   {t('projects')}

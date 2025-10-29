@@ -21,6 +21,7 @@ urlpatterns = [
     # Users
     path('users/current/', views.current_user_view, name='current-user'),
     path('users/vips/', views.get_vips, name='vip-users'),
+    path('users/<uuid:pk>/', views.user_detail, name='user-detail'),
     
     # NGOs
     path('ngos/', views.ngo_list, name='ngo-list'),
