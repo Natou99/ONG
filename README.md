@@ -24,7 +24,7 @@
 
 ### 1. Cloner le Repository
 ```bash
-git clone <votre-url-git>
+git clone https://github.com/Natou99/ONG.git
 cd ONG
 ```
 
