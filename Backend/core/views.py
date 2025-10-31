@@ -108,7 +108,7 @@ def current_user_view(request):
     return Response(serializer.data)
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+# @permission_classes([IsAuthenticated])
 def get_vips(request):
     role_filter = request.GET.get('role')
     
@@ -124,7 +124,7 @@ def get_vips(request):
 
 # NGO Views
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
+# @permission_classes([IsAuthenticated])
 def ngo_list(request):
     if request.method == 'GET':
         ngos = NGO.objects.all()
@@ -179,7 +179,7 @@ def ngo_detail(request, pk):
 
 # Project Views
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
+# @permission_classes([IsAuthenticated])
 def project_list(request):
     if request.method == 'GET':
         projects = Project.objects.all()
@@ -239,7 +239,7 @@ def project_detail(request, pk):
 
 # Discussion Views
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
+# @permission_classes([IsAuthenticated])
 def discussion_list(request):
     if request.method == 'GET':
         discussions = Discussion.objects.all()
@@ -351,19 +351,23 @@ def news_detail(request, pk):
     serializer = NewsSerializer(news)
     return Response(serializer.data)
 
-@api_view(['GET', 'POST'])
+@api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def investor_list(request):
-    if request.method == 'GET':
-        investors = Investor.objects.all()
-        serializer = InvestorSerializer(investors, many=True)
-        return Response(serializer.data)
+    print("=== DONNÉES INVESTISSEUR REÇUES ===")
+    print("Data:", request.data)
+    print("User:", request.user.id)
     
-    elif request.method == 'POST':
-        serializer = InvestorSerializer(data=request.data)
-        if serializer.is_valid():
-            serializer.save(created_by=request.user)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+    serializer = InvestorSerializer(data=request.data)
+    
+    if serializer.is_valid():
+        investor = serializer.save(created_by=request.user)
+        print("=== INVESTISSEUR CRÉÉ ===")
+        print("Investor ID:", investor.id)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    else:
+        print("=== ERREURS DE VALIDATION ===")
+        print("Errors:", serializer.errors)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['GET', 'PUT', 'DELETE'])

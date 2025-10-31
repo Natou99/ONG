@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { Leaf } from 'lucide-react';
@@ -11,8 +10,55 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { user } = useAuth(); // Gardez seulement si utilisé ailleurs, sinon supprimez
+  const { signIn, signUp } = useAuth();
   const { t } = useTheme();
+
+  // Fonction pour traduire les messages d'erreur
+  const getErrorMessage = (error: any): string => {
+    const message = error.message || '';
+    
+    if (message.includes('Invalid credentials')) {
+      return 'Email ou mot de passe incorrect';
+    }
+    
+    if (message.includes('email') && message.includes('already exists')) {
+      return 'Un compte avec cet email existe déjà';
+    }
+    
+    if (message.includes('password') && message.includes('too short')) {
+      return 'Le mot de passe doit contenir au moins 6 caractères';
+    }
+    
+    if (message.includes('email') && message.includes('required')) {
+      return 'L\'email est requis';
+    }
+    
+    if (message.includes('username') && message.includes('already exists')) {
+      return 'Ce nom d\'utilisateur est déjà pris';
+    }
+    
+    // Messages d'erreur génériques
+    if (message.includes('Unable to log in')) {
+      return 'Impossible de se connecter. Vérifiez vos identifiants';
+    }
+    
+    if (message.includes('User not found')) {
+      return 'Aucun compte trouvé avec cet email';
+    }
+    
+    // Pour l'inscription
+    if (!isSignIn) {
+      if (message.includes('email') || message.includes('Email')) {
+        return 'Email invalide ou déjà utilisé';
+      }
+      if (message.includes('password')) {
+        return 'Le mot de passe doit contenir au moins 6 caractères';
+      }
+    }
+    
+    // Message par défaut
+    return 'Une erreur est survenue lors de l\'authentification. Veuillez réessayer.';
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,7 +67,7 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
 
     try {
       if (isSignIn) {
-        await api.login(email, password);
+        await signIn(email, password);
       } else {
         if (!fullName.trim()) {
           setError('Le nom complet est requis');
@@ -29,27 +75,28 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
           return;
         }
         
-        // Générer un username unique à partir de l'email
-        const baseUsername = email.split('@')[0];
-        const timestamp = Date.now();
-        const username = `${baseUsername}_${timestamp}`;
+        if (password.length < 6) {
+          setError('Le mot de passe doit contenir au moins 6 caractères');
+          setLoading(false);
+          return;
+        }
         
-        // Données d'inscription complètes
-        await api.register({
-          email,
-          password,
-          username: username,
-          first_name: fullName.split(' ')[0],
-          last_name: fullName.split(' ').slice(1).join(' ') || '',
-          role: 'user'
-        });
+        await signUp(email, password, fullName);
       }
       onNavigate('home');
     } catch (err: any) {
-      setError(err.message || 'Une erreur est survenue lors de l\'authentification');
+      const errorMessage = getErrorMessage(err);
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
+  };
+
+  const clearForm = () => {
+    setEmail('');
+    setPassword('');
+    setFullName('');
+    setError('');
   };
 
   return (
@@ -70,7 +117,12 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
 
           {error && (
             <div className="bg-red-100 dark:bg-red-900 text-red-600 dark:text-red-300 px-4 py-3 rounded-lg mb-6">
-              {error}
+              <div className="flex items-center">
+                <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                </svg>
+                {error}
+              </div>
             </div>
           )}
 
@@ -78,7 +130,7 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
             {!isSignIn && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Nom Complet
+                  Nom Complet *
                 </label>
                 <input
                   type="text"
@@ -93,7 +145,7 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Email
+                Email *
               </label>
               <input
                 type="email"
@@ -107,7 +159,7 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Mot de passe
+                Mot de passe *
               </label>
               <input
                 type="password"
@@ -118,14 +170,27 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
                 required
                 minLength={6}
               />
+              {!isSignIn && (
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Le mot de passe doit contenir au moins 6 caractères
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-gradient-to-r from-green-600 to-blue-600 text-white rounded-lg font-semibold hover:from-green-700 hover:to-blue-700 transition-all duration-200 shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 bg-gradient-to-r from-green-600 to-blue-600 text-white rounded-lg font-semibold hover:from-green-700 hover:to-blue-700 transition-all duration-200 shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
             >
-              {loading ? 'Chargement...' : isSignIn ? t('signIn') : t('signUp')}
+              {loading ? (
+                <>
+                  <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Chargement...
+                </>
+              ) : isSignIn ? t('signIn') : t('signUp')}
             </button>
           </form>
 
@@ -133,7 +198,7 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
             <button
               onClick={() => {
                 setIsSignIn(!isSignIn);
-                setError('');
+                clearForm();
               }}
               className="text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 font-medium"
             >
@@ -142,6 +207,17 @@ export default function Auth({ onNavigate }: { onNavigate: (page: string) => voi
                 : 'Déjà un compte ? Se connecter'}
             </button>
           </div>
+
+          {isSignIn && (
+            <div className="mt-4 text-center">
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Email de test: <span className="font-mono">test@example.com</span>
+              </p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Mot de passe: <span className="font-mono">password123</span>
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

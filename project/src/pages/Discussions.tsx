@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { MessageSquare, Send, Plus, User } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { MessageSquare, Send, Plus, User, MoreHorizontal } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -42,7 +42,14 @@ export default function Discussions() {
   const [newDiscussionTitle, setNewDiscussionTitle] = useState('');
   const [newDiscussionContent, setNewDiscussionContent] = useState('');
   const [loading, setLoading] = useState(true);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [hasMoreMessages, setHasMoreMessages] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
+
+  const MESSAGES_PER_PAGE = 20;
 
   useEffect(() => {
     loadDiscussions();
@@ -50,9 +57,20 @@ export default function Discussions() {
 
   useEffect(() => {
     if (selectedDiscussion) {
-      loadMessages(selectedDiscussion.id);
+      setMessages([]);
+      setCurrentPage(1);
+      setHasMoreMessages(true);
+      loadMessages(selectedDiscussion.id, 1, true);
     }
   }, [selectedDiscussion]);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   const loadDiscussions = async () => {
     try {
@@ -65,22 +83,39 @@ export default function Discussions() {
     }
   };
 
-  const loadMessages = async (discussionId: string) => {
+  const loadMessages = async (discussionId: string, page: number = 1, reset: boolean = false) => {
+    if (messagesLoading) return;
+
+    setMessagesLoading(true);
     try {
-      const data = await api.getMessages(discussionId);
-      setMessages(data || []);
+      // Simuler la pagination - vous devrez adapter cela à votre API Django
+      const allMessages = await api.getMessages(discussionId);
+      
+      // Trier les messages par date (plus ancien en premier)
+      const sortedMessages = (allMessages || []).sort((a: Message, b: Message) => 
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+
+      // Pagination côté client (à remplacer par de la vraie pagination API si disponible)
+      const startIndex = (page - 1) * MESSAGES_PER_PAGE;
+      const endIndex = startIndex + MESSAGES_PER_PAGE;
+      const newMessages = sortedMessages.slice(0, endIndex);
+
+      if (reset) {
+        setMessages(newMessages);
+      } else {
+        setMessages(prev => [...prev, ...newMessages.slice(prev.length)]);
+      }
+
+      // Vérifier s'il reste des messages à charger
+      setHasMoreMessages(newMessages.length < sortedMessages.length);
 
       // Charger les profils des auteurs
-      const authorIds = [...new Set(data?.map((m: Message) => m.author) || [])];
+      const authorIds = [...new Set(newMessages?.map((m: Message) => m.author) || [])];
       const profilesData: Record<string, Profile> = {};
 
-      // Pour Django, on récupère les informations utilisateur via l'API users
-      // Note: Vous devrez peut-être créer un endpoint pour récupérer plusieurs utilisateurs
       for (const id of authorIds) {
         try {
-          // Cette partie dépend de votre implémentation Django
-          // Vous pourriez avoir besoin d'un endpoint comme /api/users/{id}/
-          // Pour l'instant, on utilise les données déjà disponibles
           if (user && id === user.id) {
             profilesData[id] = {
               id: user.id,
@@ -98,6 +133,16 @@ export default function Discussions() {
       setProfiles(profilesData);
     } catch (error) {
       console.error('Error loading messages:', error);
+    } finally {
+      setMessagesLoading(false);
+    }
+  };
+
+  const loadMoreMessages = () => {
+    if (selectedDiscussion && hasMoreMessages && !messagesLoading) {
+      const nextPage = currentPage + 1;
+      setCurrentPage(nextPage);
+      loadMessages(selectedDiscussion.id, nextPage, false);
     }
   };
 
@@ -111,7 +156,6 @@ export default function Discussions() {
         content: newDiscussionContent,
       });
 
-      // Ajouter les données manquantes pour l'affichage immédiat
       const newDiscussion: Discussion = {
         ...data,
         author_name: `${user.first_name} ${user.last_name}`.trim() || user.username,
@@ -138,16 +182,14 @@ export default function Discussions() {
         content: newMessage,
       });
 
-      // Ajouter les données manquantes pour l'affichage immédiat
       const newMessageWithAuthor: Message = {
         ...data,
         author_name: `${user.first_name} ${user.last_name}`.trim() || user.username,
       };
 
-      setMessages([...messages, newMessageWithAuthor]);
+      setMessages(prev => [...prev, newMessageWithAuthor]);
       setNewMessage('');
 
-      // Mettre à jour le compteur de messages dans la liste des discussions
       setDiscussions(prevDiscussions =>
         prevDiscussions.map(disc =>
           disc.id === selectedDiscussion.id
@@ -157,6 +199,42 @@ export default function Discussions() {
       );
     } catch (error) {
       console.error('Error sending message:', error);
+    }
+  };
+
+  const formatMessageTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
+
+    if (diffInHours < 24) {
+      return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    } else {
+      return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    }
+  };
+
+  const shouldShowDateSeparator = (currentMessage: Message, previousMessage: Message | null) => {
+    if (!previousMessage) return true;
+    
+    const currentDate = new Date(currentMessage.created_at).toDateString();
+    const previousDate = new Date(previousMessage.created_at).toDateString();
+    
+    return currentDate !== previousDate;
+  };
+
+  const formatDateSeparator = (dateString: string) => {
+    const date = new Date(dateString);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    if (date.toDateString() === today.toDateString()) {
+      return "Aujourd'hui";
+    } else if (date.toDateString() === yesterday.toDateString()) {
+      return 'Hier';
+    } else {
+      return date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     }
   };
 
@@ -172,6 +250,7 @@ export default function Discussions() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-12rem)]">
+      {/* Liste des discussions */}
       <div className="lg:col-span-1 bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 overflow-y-auto">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Discussions</h2>
@@ -201,12 +280,21 @@ export default function Discussions() {
               rows={3}
               required
             />
-            <button
-              type="submit"
-              className="w-full py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
-            >
-              Créer
-            </button>
+            <div className="flex space-x-2">
+              <button
+                type="button"
+                onClick={() => setShowNewDiscussion(false)}
+                className="flex-1 py-2 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+              >
+                Créer
+              </button>
+            </div>
           </form>
         )}
 
@@ -220,23 +308,23 @@ export default function Discussions() {
                 onClick={() => setSelectedDiscussion(discussion)}
                 className={`w-full text-left p-4 rounded-lg transition-all ${
                   selectedDiscussion?.id === discussion.id
-                    ? 'bg-green-100 dark:bg-green-900'
-                    : 'hover:bg-gray-100 dark:hover:bg-gray-700'
+                    ? 'bg-green-100 dark:bg-green-900 border-l-4 border-green-600'
+                    : 'hover:bg-gray-100 dark:hover:bg-gray-700 border-l-4 border-transparent'
                 }`}
               >
                 <div className="flex justify-between items-start mb-1">
-                  <h3 className="font-semibold text-gray-900 dark:text-white">{discussion.title}</h3>
+                  <h3 className="font-semibold text-gray-900 dark:text-white text-sm">{discussion.title}</h3>
                   {discussion.message_count > 0 && (
-                    <span className="bg-green-600 text-white text-xs px-2 py-1 rounded-full">
+                    <span className="bg-green-600 text-white text-xs px-2 py-1 rounded-full min-w-[20px] text-center">
                       {discussion.message_count}
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2 mb-2">
+                <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2 mb-2">
                   {discussion.content}
                 </p>
                 <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-500">
-                  <span>Par {discussion.author_name}</span>
+                  <span className="truncate max-w-[120px]">Par {discussion.author_name}</span>
                   <span>{new Date(discussion.created_at).toLocaleDateString('fr-FR')}</span>
                 </div>
               </button>
@@ -247,79 +335,122 @@ export default function Discussions() {
         </div>
       </div>
 
+      {/* Zone de messages */}
       <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-2xl shadow-lg flex flex-col">
         {selectedDiscussion ? (
           <>
-            <div className="p-6 border-b dark:border-gray-700">
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                {selectedDiscussion.title}
-              </h2>
-              <p className="text-gray-600 dark:text-gray-400 mb-2">{selectedDiscussion.content}</p>
-              <div className="text-sm text-gray-500 dark:text-gray-400">
-                Créé par {selectedDiscussion.author_name} • 
-                {new Date(selectedDiscussion.created_at).toLocaleDateString('fr-FR')}
+            {/* En-tête de la discussion */}
+            <div className="p-4 border-b dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                    {selectedDiscussion.title}
+                  </h2>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    {selectedDiscussion.message_count} message{selectedDiscussion.message_count > 1 ? 's' : ''}
+                  </p>
+                </div>
+                <button className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors">
+                  <MoreHorizontal size={20} className="text-gray-500" />
+                </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              {messages.map((message) => {
+            {/* Messages avec scroll et pagination */}
+            <div 
+              ref={messagesContainerRef}
+              className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50 dark:bg-gray-900/30"
+              onScroll={(e) => {
+                const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+                if (scrollTop === 0 && hasMoreMessages && !messagesLoading) {
+                  loadMoreMessages();
+                }
+              }}
+            >
+              {hasMoreMessages && (
+                <div className="text-center">
+                  <button
+                    onClick={loadMoreMessages}
+                    disabled={messagesLoading}
+                    className="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors text-sm"
+                  >
+                    {messagesLoading ? 'Chargement...' : 'Charger plus de messages'}
+                  </button>
+                </div>
+              )}
+
+              {messages.map((message, index) => {
                 const author = profiles[message.author] || {
                   full_name: message.author_name || 'Utilisateur',
                 };
                 const isOwn = message.author === user?.id;
+                const previousMessage = index > 0 ? messages[index - 1] : null;
+                const showDateSeparator = shouldShowDateSeparator(message, previousMessage);
 
                 return (
-                  <div key={message.id} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[70%] ${isOwn ? 'order-2' : ''}`}>
-                      <div className="flex items-center space-x-2 mb-1">
-                        {!isOwn && <User size={16} className="text-gray-400" />}
-                        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                          {author.full_name}
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          {new Date(message.created_at).toLocaleTimeString('fr-FR', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                  <div key={message.id}>
+                    {showDateSeparator && (
+                      <div className="text-center my-6">
+                        <span className="bg-white dark:bg-gray-800 px-3 py-1 rounded-full text-xs text-gray-500 dark:text-gray-400 border dark:border-gray-600">
+                          {formatDateSeparator(message.created_at)}
                         </span>
                       </div>
-                      <div
-                        className={`p-3 rounded-lg ${
-                          isOwn
-                            ? 'bg-green-600 text-white'
-                            : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white'
-                        }`}
-                      >
-                        {message.content}
+                    )}
+                    
+                    <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} mb-2`}>
+                      <div className={`max-w-[70%] flex ${isOwn ? 'flex-row-reverse' : 'flex-row'} items-end space-x-2 space-x-reverse`}>
+                        {/* Avatar */}
+                        <div className={`flex-shrink-0 ${isOwn ? 'ml-2' : 'mr-2'}`}>
+                          <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-blue-600 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                            {author.full_name.charAt(0).toUpperCase()}
+                          </div>
+                        </div>
+
+                        {/* Message */}
+                        <div className="flex flex-col space-y-1">
+                          {!isOwn && (
+                            <span className="text-xs text-gray-500 dark:text-gray-400 px-2">
+                              {author.full_name}
+                            </span>
+                          )}
+                          <div
+                            className={`px-4 py-2 rounded-2xl ${
+                              isOwn
+                                ? 'bg-green-600 text-white rounded-br-md'
+                                : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-600 rounded-bl-md'
+                            } shadow-sm`}
+                          >
+                            <p className="text-sm">{message.content}</p>
+                          </div>
+                          <div className={`text-xs text-gray-400 px-2 ${isOwn ? 'text-right' : 'text-left'}`}>
+                            {formatMessageTime(message.created_at)}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
                 );
               })}
 
-              {messages.length === 0 && (
-                <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                  <MessageSquare className="mx-auto mb-2" size={32} />
-                  <p>Aucun message dans cette discussion</p>
-                  <p className="text-sm">Soyez le premier à participer !</p>
-                </div>
-              )}
+              {/* Référence pour le scroll automatique */}
+              <div ref={messagesEndRef} />
             </div>
 
-            <form onSubmit={sendMessage} className="p-6 border-t dark:border-gray-700">
-              <div className="flex space-x-2">
+            {/* Input d'envoi de message */}
+            <form onSubmit={sendMessage} className="p-4 border-t dark:border-gray-700 bg-white dark:bg-gray-800">
+              <div className="flex space-x-3">
                 <input
                   type="text"
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   placeholder="Écrivez votre message..."
-                  className="flex-1 px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500"
+                  className="flex-1 px-4 py-3 rounded-full border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent"
                   required
                 />
                 <button
                   type="submit"
                   disabled={!newMessage.trim()}
-                  className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-6 py-3 bg-green-600 text-white rounded-full hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                 >
                   <Send size={20} />
                 </button>
@@ -329,8 +460,9 @@ export default function Discussions() {
         ) : (
           <div className="flex-1 flex items-center justify-center text-gray-500 dark:text-gray-400">
             <div className="text-center">
-              <MessageSquare className="mx-auto mb-4" size={64} />
-              <p>Sélectionnez une discussion pour commencer</p>
+              <MessageSquare className="mx-auto mb-4 text-gray-300" size={64} />
+              <h3 className="text-lg font-semibold mb-2">Aucune discussion sélectionnée</h3>
+              <p className="text-sm">Choisissez une discussion ou créez-en une nouvelle</p>
             </div>
           </div>
         )}

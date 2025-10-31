@@ -25,15 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const checkAuth = async () => {
     try {
       const userData = await api.getCurrentUser();
-      
-      // Transformer les données Django en format Profile
-      const profileData: Profile = {
-        ...userData,
-        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
-      };
-      
-      setUser(userData);
-      setProfile(profileData);
+      updateAuthState(userData);
     } catch (error) {
       console.error('Auth check failed:', error);
       setUser(null);
@@ -43,18 +35,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Fonction pour mettre à jour l'état d'authentification
+  const updateAuthState = (userData: User) => {
+    const profileData: Profile = {
+      ...userData,
+      full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
+    };
+    
+    setUser(userData);
+    setProfile(profileData);
+  };
+
   const signIn = async (email: string, password: string) => {
     try {
       const userData = await api.login(email, password);
-      
-      // Transformer les données Django en format Profile
-      const profileData: Profile = {
-        ...userData,
-        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
-      };
-      
-      setUser(userData);
-      setProfile(profileData);
+      updateAuthState(userData); // Utiliser la fonction de mise à jour
     } catch (error) {
       console.error('Sign in failed:', error);
       throw error;
@@ -66,7 +61,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [firstName, ...lastNameParts] = fullName.split(' ');
       const lastName = lastNameParts.join(' ') || '';
       
-      // Générer un username unique
       const baseUsername = email.split('@')[0];
       const timestamp = Date.now();
       const username = `${baseUsername}_${timestamp}`;
@@ -80,14 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: 'user'
       });
       
-      // Transformer les données Django en format Profile
-      const profileData: Profile = {
-        ...userData,
-        full_name: fullName,
-      };
-      
-      setUser(userData);
-      setProfile(profileData);
+      updateAuthState(userData); // Utiliser la fonction de mise à jour
     } catch (error) {
       console.error('Sign up failed:', error);
       throw error;
@@ -108,15 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = async () => {
     try {
       const userData = await api.getCurrentUser();
-      
-      // Transformer les données Django en format Profile
-      const profileData: Profile = {
-        ...userData,
-        full_name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.username || userData.email,
-      };
-      
-      setUser(userData);
-      setProfile(profileData);
+      updateAuthState(userData); // Utiliser la fonction de mise à jour
       return userData;
     } catch (error) {
       console.error('Error refreshing user:', error);

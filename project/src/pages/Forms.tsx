@@ -83,34 +83,38 @@ export default function Forms() {
     }
   };
 
-  const handleInvestorSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!user) return;
+const handleInvestorSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  if (!user) return;
 
-    setLoading(true);
-    setError('');
-    setSuccess('');
+  setLoading(true);
+  setError('');
+  setSuccess('');
 
-    const formData = new FormData(e.currentTarget);
-    try {
-      await api.createInvestor({
-        name: formData.get('name') as string,
-        type: formData.get('type') as string,
-        country: formData.get('country') as string,
-        contact_person: formData.get('contact_person') as string,
-        email: formData.get('email') as string,
-        phone: formData.get('phone') as string,
-        description: formData.get('description') as string,
-      });
-
-      setSuccess('Investisseur enregistré avec succès!');
-      e.currentTarget.reset();
-    } catch (err: any) {
-      setError(err.message || 'Erreur lors de la création de l\'investisseur');
-    } finally {
-      setLoading(false);
-    }
+  const formData = new FormData(e.currentTarget);
+  const investorData = {
+    name: formData.get('name') as string,
+    type: formData.get('type') as string,
+    country: formData.get('country') as string || '',
+    contact_person: formData.get('contact_person') as string || '',
+    email: formData.get('email') as string || '',
+    phone: formData.get('phone') as string || '',
+    description: formData.get('description') as string || '',
   };
+
+  console.log("Données envoyées:", investorData); // Pour déboguer
+
+  try {
+    await api.createInvestor(investorData);
+    setSuccess('Investisseur enregistré avec succès!');
+    e.currentTarget.reset();
+  } catch (err: any) {
+    console.error("Erreur détaillée:", err);
+    setError(err.message || 'Erreur lors de la création de l\'investisseur');
+  } finally {
+    setLoading(false);
+  }
+};
 
   if (!user) {
     return (
